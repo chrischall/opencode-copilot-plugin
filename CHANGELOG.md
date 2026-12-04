@@ -1,5 +1,14 @@
 # Changelog
 
+## [2.4.1](https://github.com/chrischall/opencode-copilot-plugin/compare/v2.4.0...v2.4.1) (2026-12-04)
+
+
+### Bug Fixes
+
+* **deps:** Bump @azure/msal-node from 7.2.2 to 7.2.3 in the production-dependencies group ([#132](https://github.com/chrischall/opencode-copilot-plugin/issues/132)) ([0f86818](https://github.com/chrischall/opencode-copilot-plugin/commit/0f86818765fd50f84b51c9822f57d037369746b8))
+* **deps:** Bump the production-dependencies group with 2 updates ([0ab9399](https://github.com/chrischall/opencode-copilot-plugin/commit/0ab9399bf15271fcf222078fe4e7409dfe666936))
+* **deps:** Bump ws from 8.23.0 to 8.23.1 in the production-dependencies group ([#137](https://github.com/chrischall/opencode-copilot-plugin/issues/137)) ([dc3df50](https://github.com/chrischall/opencode-copilot-plugin/commit/dc3df509d228e46d336c63cf69f14fdfd96c6822))
+
 ## [2.4.0](https://github.com/chrischall/opencode-copilot-plugin/compare/v2.3.0...v2.4.0) (2026-11-19)
 
 
