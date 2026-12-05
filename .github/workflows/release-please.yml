@@ -1,36 +1,27 @@
 name: release-please
 
-# Thin stub: release-please itself runs in chrischall/workflows'
-# reusable-release-please.yml. The PUBLISH job stays in THIS file, because npm
-# trusted publishing binds provenance to this repo's workflow identity via
-# OIDC — that is what makes a `custom` release repo able to share the release
-# half without giving up its own publish.
+# Thin stub for an npm LIBRARY — a package with no skill, .mcpb or MCP
+# Registry entry (`release: library` in chrischall/workflows' fleet.json).
+# release-please runs in chrischall/workflows' reusable-release-please.yml,
+# which also decides whether and what to publish. The publish job stays in
+# THIS file because npm trusted publishing binds provenance to this repo's own
+# workflow identity via OIDC; its steps are the mcp-publish composite action
+# with every MCP-only artifact switched off.
 #
-# WHAT MOVING IT BUYS, and the reason this repo was converted at all: the
-# `republish_tag` escape hatch below. On 2026-09-14 a transient GitHub API
-# error lost release-please's `release_created` output in three sibling repos
-# AFTER each had already cut its tag and GitHub Release. Publish is gated on
-# that flag, so it skipped; and re-running does not help, because
-# release-please then correctly reports the release already exists and sets
-# the flag false again — every time. Tag cut, Release published, npm empty,
-# and no path to finish it (chrischall/workflows#283).
+# A green tag does not mean a green publish. The publish job waits until npm
+# actually serves the version it published (`wait-for-npm`) and fails if npm
+# never does, so a publish npm accepted but never indexed turns this run red
+# instead of passing silently.
 #
-# So the old advice in this header — "to recover, re-run this workflow, the
-# publish step is idempotent" — was wrong in exactly that case. Idempotency
-# makes a re-run SAFE; it does not make it RUN. Dispatch with `republish_tag`
-# instead.
-#
-# A green tag still does not mean a green publish: the two jobs are
-# independent. Confirm with `npm view opencode-m365-copilot version`.
+# The release PR ships via `release-ready`: adding it starts the auto-review,
+# and a passing review arms `ready-to-merge` → deferred CI → auto-merge.
 
 on:
   push:
     branches: [main]
   # `republish_tag` re-fires the publish job for a tag that ALREADY EXISTS —
-  # for a release whose tag and GitHub Release were cut but whose publish
-  # never ran. Blank on the ordinary path. It lives here rather than in the
-  # reusable workflow because a called workflow cannot declare its caller's
-  # triggers.
+  # for a release whose tag and GitHub Release were cut but whose publish never
+  # ran (chrischall/workflows#283). Blank on the ordinary path.
   workflow_dispatch:
     inputs:
       republish_tag:
@@ -57,46 +48,30 @@ jobs:
 
   publish:
     needs: release-please
-    # `publish`, NOT `release_created`: the latter is release-please's own flag
-    # and is false on a republish, which is the one run that exists to publish.
-    if: needs.release-please.outputs.publish == 'true'
+    # Bound to main as well as gated on `publish`: a `republish_tag` dispatch
+    # runs THIS file as it exists on the dispatching ref, so without the guard a
+    # branch could rewrite the job and publish under this workflow's
+    # trusted-publisher identity. A republish is dispatched from main; the tag
+    # it publishes is still whatever `republish_tag` names.
+    if: needs.release-please.outputs.publish == 'true' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      id-token: write # required for npm provenance (OIDC)
+      id-token: write    # npm provenance (OIDC)
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
         with:
-          # `tag`, not `tag_name`: resolved once for both paths, and empty on
-          # a republish where only the dispatch input names the tag.
           ref: ${{ needs.release-please.outputs.tag }}
 
-      - uses: actions/setup-node@v7
+      - uses: chrischall/workflows/.github/actions/mcp-publish@main
         with:
-          node-version: 26
-          cache: npm
-          registry-url: https://registry.npmjs.org
-
-      # Strip always-auth from .npmrc (set by setup-node, deprecated in npm 11)
-      - run: sed -i '/always-auth/d' "$NPM_CONFIG_USERCONFIG"
-
-      - run: npm ci
-      - run: npm run build
-      - run: npm test
-
-      # Idempotent: skip if this version is already on the registry.
-      - name: Publish to npm (with provenance)
-        env:
-          # The BARE version, derived from the tag by the reusable workflow.
-          # Never chained with release-please's raw `version` as a fallback:
-          # a dispatch supplies only a tag, and the chain publishes `v1.2.3`
-          # as a version string (chrischall/workflows#283).
-          VERSION: ${{ needs.release-please.outputs.version }}
-        run: |
-          PKG=$(node -p "require('./package.json').name")
-          PUBLISHED=$(npm view "${PKG}@${VERSION}" version 2>/dev/null || true)
-          if [ "$PUBLISHED" = "$VERSION" ]; then
-            echo "npm already has ${PKG}@${VERSION} — skipping publish."
-            exit 0
-          fi
-          npm publish --access public --provenance
+          version: ${{ needs.release-please.outputs.version }}
+          tag-name: ${{ needs.release-please.outputs.tag }}
+          node-version: "26"
+          test-command: npm test
+          publish-skill: "false"
+          publish-mcpb: "false"
+          publish-registry: "false"
+          publish-clawhub: "false"
+          wait-for-npm: "true"
+          github-token: ${{ secrets.GITHUB_TOKEN }}
