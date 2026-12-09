@@ -727,8 +727,10 @@ annotation. Only images new to a turn are uploaded: M365 already holds the earli
   one at a time.
 - **Account-level throttling** exists and is keyed to your identity, so re-authenticating
   does not clear it. It self-heals after a lull.
-- **Streaming** works for tool-less turns. A tool turn is buffered, because a fenced call
-  cannot be parsed until the fence closes.
+- **Streaming** answers in SSE, but the answer arrives in one piece when the turn
+  ends, not word by word. M365 sends each answer twice, as deltas and as a snapshot,
+  and either can be the complete one, so the proxy waits for both. A fenced tool call
+  can't be parsed until its fence closes anyway.
 - **Tool calling is emulated**, not native, and one call per turn is kept by default —
   M365 batches its whole plan into one response, and later steps run on guessed state.
 - `usage` reports zero tokens. M365 never exposes token counts; the `x_m365_*` extension
