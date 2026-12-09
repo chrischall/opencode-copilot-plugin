@@ -36,19 +36,19 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@azure/msal-node": "^7.2.1",
+    "@azure/msal-node": "^7.2.4",
     "otpauth": "^9.6.0",
-    "ws": "^8.22.2",
+    "ws": "^8.23.1",
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@opencode/plugin": "^2.2.6",
-    "@types/node": "^26.6.6",
+    "@opencode/plugin": "^2.5.0",
+    "@types/node": "^26.6.11",
     "@types/ws": "^8.18.2",
-    "playwright": "^1.65.0",
-    "tsdown": "^0.23.7",
+    "playwright": "^1.65.2",
+    "tsdown": "^0.23.9",
     "typescript": "^7.0.2",
-    "vitest": "^5.1.0"
+    "vitest": "^5.1.2"
   },
   "publishConfig": {
     "access": "public"
