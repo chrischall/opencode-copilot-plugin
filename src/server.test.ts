@@ -734,14 +734,28 @@ describe("the local titler", () => {
 });
 
 describe("streaming", () => {
-  it("streams a tool-less answer as it arrives", async () => {
-    stub = await startStubCopilot({
-      respond: () => [delta("Hel"), delta("lo"), streamItem("Hello"), completion()],
-    });
-    const { url } = await start();
+  // Issue #134: M365 sends the answer twice, as deltas and as a snapshot, and either
+  // can be the complete one. Streaming the deltas as they came left the client with
+  // whatever the deltas held.
+  const streamedContent = async (url: string) => {
     const text = await (await post(url, { stream: true, messages: [{ role: "user", content: "hi" }] })).text();
-    expect(text).toContain('"content":"Hel"');
     expect(text).toContain("[DONE]");
+    return text
+      .split("\n")
+      .filter((line) => line.startsWith("data: {"))
+      .map((line) => JSON.parse(line.slice("data: ".length)).choices?.[0]?.delta?.content ?? "")
+      .join("");
+  };
+
+  it.each([
+    ["the deltas miss the opening", [delta("ůžu potvrdit."), streamItem("Nemůžu potvrdit.")], "Nemůžu potvrdit."],
+    ["the deltas miss the closing", [delta("Nemůžu"), streamItem("Nemůžu potvrdit.")], "Nemůžu potvrdit."],
+    ["only a snapshot arrives", [streamItem("Nemůžu potvrdit.")], "Nemůžu potvrdit."],
+    ["the deltas are complete", [delta("Hel"), delta("lo"), streamItem("Hello")], "Hello"],
+  ])("streams the whole answer once when %s", async (_case, frames, expected) => {
+    stub = await startStubCopilot({ respond: () => [...frames, completion()] });
+    const { url } = await start();
+    expect(await streamedContent(url)).toBe(expected);
   });
 
   it("sets the SSE content type", async () => {

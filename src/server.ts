@@ -561,11 +561,12 @@ async function runTurn(
 
   const streaming = body.stream === true;
   const streamId = `chatcmpl-${randomUUID()}`;
-  // Only a tool-less turn can stream: a fenced tool call is not parseable until the
-  // fence closes, so a tool turn has to be buffered and emitted at the end. A
-  // grounded turn is also buffered, so its answer is emitted once with the citation
-  // tokens already stripped rather than streaming them raw.
-  const canStreamText = streaming && effectiveTools.length === 0 && !model.grounded;
+  // Every turn is buffered and its answer emitted once, at the end. M365 sends the
+  // answer twice, as deltas and as a snapshot, and either can be the complete one:
+  // forwarding the deltas as they came cut off the opening or the closing whenever
+  // the snapshot was the fuller copy, and an SSE client cannot take text back
+  // (issue #134). Tool turns had to wait for the fence to close anyway, and a
+  // grounded answer for its citation tokens to be stripped.
 
   if (streaming) startSse(response);
 
@@ -617,9 +618,6 @@ async function runTurn(
     session.run(prompt, {
       ...turnOptions,
       ...(images.length > 0 ? { images } : {}),
-      ...(canStreamText
-        ? { onDelta: (chunk: string) => response.write(streamChunk(streamId, model.id, { content: chunk })) }
-        : {}),
     });
 
   let logged: Partial<TurnLogEntry> = {};
@@ -739,7 +737,7 @@ async function runTurn(
       return;
     }
 
-    finishStream(response, streamId, model.id, parsed, canStreamText, {
+    finishStream(response, streamId, model.id, parsed, {
       ...(body.stream_options?.include_usage ? { usage: { result, promptTokens } } : {}),
     });
   } catch (error) {
@@ -844,7 +842,6 @@ function finishStream(
   streamId: string,
   model: string,
   parsed: { toolCalls: readonly ParsedToolCall[]; text: string },
-  alreadyStreamedText: boolean,
   options: { usage?: { result: TurnResult; promptTokens: number } } = {},
 ): void {
   const { toolCalls, text } = parsed;
@@ -854,9 +851,7 @@ function finishStream(
     response.write(streamChunk(streamId, model, { toolCalls: openAiCalls }));
     response.write(streamChunk(streamId, model, { finishReason: "tool_calls" }));
   } else {
-    // If we streamed deltas the client already has the text; sending it again would
-    // duplicate the answer.
-    if (!alreadyStreamedText && text) response.write(streamChunk(streamId, model, { content: text }));
+    if (text) response.write(streamChunk(streamId, model, { content: text }));
     response.write(streamChunk(streamId, model, { finishReason: "stop" }));
   }
 
